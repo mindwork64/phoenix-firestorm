@@ -1802,6 +1802,11 @@ void LLScriptEdCore::onBtnUndoChanges()
 void LLScriptEdCore::onErrorList(LLUICtrl*, void* user_data)
 {
     LLScriptEdCore* self = (LLScriptEdCore*)user_data;
+    if (self->mErrorList->getNumSelected() != 1)
+    {
+        return;
+    }
+
     LLScrollListItem* item = self->mErrorList->getFirstSelected();
     if(item)
     {

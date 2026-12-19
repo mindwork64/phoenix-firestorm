@@ -48,6 +48,7 @@
 
 class LLScrollListCell;
 class LLTextBox;
+class LLTextBase;
 class LLContextMenu;
 
 class LLScrollListCtrl : public LLUICtrl, public LLEditMenuHandler,
@@ -135,6 +136,10 @@ public:
         Optional<bool>  sort_lazily;            // <FS:Beq> FIRE-30732 deferred sort as a UI property
         Optional<bool>  persist_sort_order;     // <FS:Ansariel> Persists sort order of scroll lists
         Optional<bool>  primary_sort_only;      // <FS:Ansariel> Option to only sort by one column
+
+        // Optional script compile result support.
+        Optional<bool>          selectable_comment_text;
+        Optional<std::string>   context_menu;
 
         // colors
         Optional<LLUIColor> fg_unselected_color,
@@ -570,7 +575,7 @@ private:
     class LLViewBorder* mBorder;
     LLHandle<LLContextMenu> mPopupMenuHandle;
 
-    LLTextBox*      mCommentText = nullptr;
+    LLTextBase*     mCommentText = nullptr;
 
     LLWString       mSearchString;
     LLFrameTimer    mSearchTimer;
@@ -618,6 +623,7 @@ private:
     sort_signal_t*  mSortCallback;
 
     is_friend_signal_t* mIsFriendSignal;
+    std::string         mContextMenuName;
 
     friend class LLComboBox;
 }; // end class LLScrollListCtrl

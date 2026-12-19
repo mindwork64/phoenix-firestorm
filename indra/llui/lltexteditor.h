@@ -64,6 +64,7 @@ public:
                                 enable_tooltip_paste,
                                 enable_tab_remove,  // <FS:Ansariel> FIRE-15591: Optional tab remove
                                 auto_indent;
+        Optional<std::string>   context_menu;
 
         //colors
         Optional<LLUIColor>     default_color;
@@ -357,6 +358,7 @@ private:
 
     bool            mAllowEmbeddedItems;
     bool            mShowContextMenu;
+    std::string     mContextMenuName;
     bool            mShowEmojiHelper;
     bool            mEnableTooltipPaste;
     bool            mPassDelete;

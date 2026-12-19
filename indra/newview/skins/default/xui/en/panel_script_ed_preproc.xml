@@ -426,6 +426,9 @@
     height="60"
     layout="topleft"
     name="lsl errors"
+     multi_select="true"
+     context_menu="menu_script_compile_result.xml"
+     selectable_comment_text="true"
      width="487" />
   <combo_box
     follows="left|bottom"

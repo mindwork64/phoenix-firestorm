@@ -248,6 +248,7 @@ LLTextEditor::Params::Params()
     default_color("default_color"),
     commit_on_focus_lost("commit_on_focus_lost", false),
     show_context_menu("show_context_menu"),
+    context_menu("context_menu"),
     show_emoji_helper("show_emoji_helper"),
     enable_tooltip_paste("enable_tooltip_paste"),
     enable_tab_remove("enable_tab_remove", true)    // <FS:Ansariel> FIRE-15591: Optional tab remove
@@ -272,6 +273,7 @@ LLTextEditor::LLTextEditor(const LLTextEditor::Params& p) :
     mTabsToNextField(p.ignore_tab),
     mPrevalidator(p.prevalidator()),
     mShowContextMenu(p.show_context_menu),
+    mContextMenuName(p.context_menu.isProvided() ? p.context_menu() : "menu_text_editor.xml"),
     mShowEmojiHelper(p.show_emoji_helper),
     mShowChatMentionPicker(false),
     mEnableTooltipPaste(p.enable_tooltip_paste),
@@ -2471,7 +2473,7 @@ void LLTextEditor::showContextMenu(S32 x, S32 y, bool set_cursor_pos)
     if (!menu)
     {
         llassert(LLMenuGL::sMenuContainer != NULL);
-        menu = LLUICtrlFactory::createFromFile<LLContextMenu>("menu_text_editor.xml",
+        menu = LLUICtrlFactory::createFromFile<LLContextMenu>(mContextMenuName,
                                                                                 LLMenuGL::sMenuContainer,
                                                                                 LLMenuHolderGL::child_registry_t::instance());
         if(!menu)

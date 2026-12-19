@@ -53,6 +53,7 @@
 #include "llkeyboard.h"
 #include "llviewborder.h"
 #include "lltextbox.h"
+#include "lltexteditor.h"
 #include "llsdparam.h"
 #include "llcachename.h"
 #include "llmenugl.h"
@@ -154,6 +155,8 @@ LLScrollListCtrl::Params::Params()
     can_sort("can_sort", true),
     persist_sort_order("persist_sort_order", false),    // <FS:Ansariel> Persists sort order of scroll lists
     primary_sort_only("primary_sort_only", false),      // <FS:Ansariel> Option to only sort by one column
+    selectable_comment_text("selectable_comment_text", false),
+    context_menu("context_menu"),
     mouse_wheel_opaque("mouse_wheel_opaque", false),
     commit_on_keyboard_movement("commit_on_keyboard_movement", true),
     commit_on_selection_change("commit_on_selection_change", false),
@@ -238,6 +241,7 @@ LLScrollListCtrl::LLScrollListCtrl(const LLScrollListCtrl::Params& p)
     mPersistedSortOrderControl(""),
     mPrimarySortOnly(p.primary_sort_only)
 {
+    mContextMenuName = p.context_menu.isProvided() ? p.context_menu() : std::string();
     mItemListRect.setOriginAndSize(
         mBorderThickness,
         mBorderThickness,
@@ -288,21 +292,38 @@ LLScrollListCtrl::LLScrollListCtrl(const LLScrollListCtrl::Params& p)
         mBorder->reshape(getRect().getWidth(), getRect().getHeight());
     }
 
-    // <FS:Ansariel> addRow() will call updateLayout() that tries to access the the comment
-    //               textbox. So create it first before adding rows!
-    LLTextBox::Params text_p;
-    text_p.name("comment_text");
-    text_p.border_visible(false);
-    text_p.rect(mItemListRect);
-    text_p.follows.flags(FOLLOWS_ALL);
-    // word wrap was added accroding to the EXT-6841
-    text_p.wrap(true);
-    // set up label text color for empty lists in a way it's always readable -Zi
-    text_p.text_color = mFgUnselectedColor;
-    // show scroll bar when applicable -Sei
-    text_p.allow_scroll(true);
-    text_p.track_end(true);
-    mCommentText = LLUICtrlFactory::create<LLTextBox>(text_p);
+    // <FS:Ansariel> addRow() will call updateLayout() that tries to access the comment
+    //               text control. So create it first before adding rows!
+    if (p.selectable_comment_text)
+    {
+        LLTextEditor::Params text_p;
+        text_p.name("comment_text");
+        text_p.border_visible(false);
+        text_p.rect(mItemListRect);
+        text_p.follows.flags(FOLLOWS_ALL);
+        text_p.wrap(true);
+        text_p.text_color = mFgUnselectedColor;
+        text_p.allow_scroll(true);
+        text_p.track_end(true);
+        text_p.read_only(true);
+        text_p.tab_stop(true);
+        text_p.show_context_menu(true);
+        text_p.context_menu(mContextMenuName.empty() ? "menu_text_editor.xml" : mContextMenuName);
+        mCommentText = LLUICtrlFactory::create<LLTextEditor>(text_p);
+    }
+    else
+    {
+        LLTextBox::Params text_p;
+        text_p.name("comment_text");
+        text_p.border_visible(false);
+        text_p.rect(mItemListRect);
+        text_p.follows.flags(FOLLOWS_ALL);
+        text_p.wrap(true);
+        text_p.text_color = mFgUnselectedColor;
+        text_p.allow_scroll(true);
+        text_p.track_end(true);
+        mCommentText = LLUICtrlFactory::create<LLTextBox>(text_p);
+    }
     addChild(mCommentText);
     // </FS:Ansariel>
 
@@ -406,6 +427,11 @@ LLScrollListCtrl::~LLScrollListCtrl()
     mItemList.clear();
     clearColumns(); //clears columns and deletes headers
     delete mIsFriendSignal;
+
+    if (gEditMenuHandler == this)
+    {
+        gEditMenuHandler = NULL;
+    }
 
     auto menu = mPopupMenuHandle.get();
     if (menu)
@@ -1318,8 +1344,7 @@ void LLScrollListCtrl::setCommentText(const std::string& comment_text)
 // <FS:Ansariel> Allow appending of comment text
 void LLScrollListCtrl::addCommentText(const std::string& comment_text)
 {
-    LLTextBox *ctrl = getChild<LLTextBox>("comment_text");
-    ctrl->appendText(comment_text, !ctrl->getText().empty()); // don't prepend newline if empty (Sei)
+    mCommentText->appendText(comment_text, !mCommentText->getText().empty()); // don't prepend newline if empty (Sei)
 }
 // </FS:Ansariel> Allow appending of comment text
 
@@ -2190,7 +2215,47 @@ bool LLScrollListCtrl::handleMouseUp(S32 x, S32 y, MASK mask)
 // virtual
 bool LLScrollListCtrl::handleRightMouseDown(S32 x, S32 y, MASK mask)
 {
+    // Only forward right-clicks to the opt-in selectable comment editor.
+    if (!mContextMenuName.empty()
+        && mCommentText->getVisible()
+        && mCommentText->getRect().pointInRect(x, y)
+        && childrenHandleRightMouseDown(x, y, mask) != NULL)
+    {
+        return true;
+    }
+
     LLScrollListItem *item = hitItem(x, y);
+    if (!mContextMenuName.empty() && mItemListRect.pointInRect(x, y))
+    {
+        setFocus(true);
+        if (item && !item->getSelected())
+        {
+            // Do not commit the selection here: the script editor's callback moves focus.
+            deselectAllItems(true);
+            selectItem(item, getColumnIndexFromOffset(x));
+        }
+
+        gEditMenuHandler = this;
+
+        auto menu = mPopupMenuHandle.get();
+        if (menu)
+        {
+            menu->die();
+            mPopupMenuHandle.markDead();
+        }
+
+        llassert(LLMenuGL::sMenuContainer != NULL);
+        menu = LLUICtrlFactory::getInstance()->createFromFile<LLContextMenu>(
+            mContextMenuName, LLMenuGL::sMenuContainer, LLMenuHolderGL::child_registry_t::instance());
+        if (menu)
+        {
+            mPopupMenuHandle = menu->getHandle();
+            menu->show(x, y);
+            LLMenuGL::showPopup(this, menu, x, y);
+            return true;
+        }
+    }
+
     if (item)
     {
         // check to see if we have a UUID for this row
@@ -3838,6 +3903,10 @@ void LLScrollListCtrl::onFocusReceived()
     // forget latent selection changes when getting focus
     mSelectionChanged = false;
     LLUICtrl::onFocusReceived();
+    if (!mContextMenuName.empty())
+    {
+        gEditMenuHandler = this;
+    }
 }
 
 //virtual
@@ -3849,6 +3918,11 @@ void LLScrollListCtrl::onFocusLost()
     }
 
     mSearchString.clear();
+
+    if (gEditMenuHandler == this)
+    {
+        gEditMenuHandler = NULL;
+    }
 
     LLUICtrl::onFocusLost();
 }
